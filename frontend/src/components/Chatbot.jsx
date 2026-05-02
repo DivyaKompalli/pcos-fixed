@@ -39,7 +39,7 @@ export function Chatbot() {
       
       setMessages(prev => [...prev, { role: 'model', content: res.data.reply }])
     } catch (error) {
-      setMessages(prev => [...prev, { role: 'model', content: "Sorry, I encountered an error. Please verify the Gemini API key." }])
+      setMessages(prev => [...prev, { role: 'model', content: "Sorry, I encountered an error. Please verify the OpenRouter or HuggingFace API keys." }])
     } finally {
       setLoading(false)
     }

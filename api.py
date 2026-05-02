@@ -75,49 +75,43 @@ class ChatInput(BaseModel):
     message: str
     history: List[Dict[str, str]] = []
 
-def get_gemini_api_key():
+def get_api_keys():
     import os
-    env_key = os.environ.get("GEMINI_API_KEY")
-    if env_key:
-        return env_key
-        
+    keys = {"openrouter": os.environ.get("OPENROUTER_API_KEY", ""), "hf": os.environ.get("HUGGINGFACE_API_KEY", "")}
     try:
         with open(".streamlit/secrets.toml", "r") as f:
             for line in f:
-                if "GEMINI_API_KEY" in line:
-                    return line.split("=")[1].strip().strip('"').strip("'")
-        return ""
+                if "OPENROUTER_API_KEY" in line:
+                    keys["openrouter"] = line.split("=")[1].strip().strip('"').strip("'")
+                if "HUGGINGFACE_API_KEY" in line:
+                    keys["hf"] = line.split("=")[1].strip().strip('"').strip("'")
     except Exception:
-        return ""
+        pass
+    return keys
 
 @app.post("/api/chat")
 async def api_chat(data: ChatInput):
-    import google.generativeai as genai
-    api_key = get_gemini_api_key()
-    if not api_key or api_key == "paste_your_api_key_here":
-        raise HTTPException(status_code=400, detail="Gemini API Key missing")
-        
+    from utils.llm_client import chat_completion
+    keys = get_api_keys()
+    
     try:
-        genai.configure(api_key=api_key)
-        model = genai.GenerativeModel('gemini-2.5-flash')
+        system_prompt = (
+            "You are a helpful, empathetic, and knowledgeable health educator focusing on Indian women's health, specifically PCOS and Anemia. "
+            "You must clarify that you are an AI prototype and NEVER provide clinical diagnoses. "
+            "Give practical, evidence-based lifestyle and dietary advice. Keep answers under 3 paragraphs."
+        )
         
-        # Convert history format
-        formatted_history = []
-        for msg in data.history:
-            formatted_history.append({"role": "user" if msg["role"] == "user" else "model", "parts": [msg["content"]]})
-            
-        chat_session = model.start_chat(history=formatted_history)
+        messages = data.history.copy()
+        messages.append({"role": "user", "content": data.message})
         
-        # Send system prompt if history is empty
-        if not data.history:
-            chat_session.send_message(
-                "You are a helpful, empathetic, and knowledgeable health educator focusing on Indian women's health, specifically PCOS and Anemia. "
-                "You must clarify that you are an AI prototype and NEVER provide clinical diagnoses. "
-                "Give practical, evidence-based lifestyle and dietary advice. Keep answers under 3 paragraphs."
-            )
-            
-        response = chat_session.send_message(data.message)
-        return {"reply": response.text}
+        reply = chat_completion(
+            messages=messages,
+            openrouter_key=keys["openrouter"],
+            hf_key=keys["hf"],
+            system_prompt=system_prompt
+        )
+        
+        return {"reply": reply}
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
